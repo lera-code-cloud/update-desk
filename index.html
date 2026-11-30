@@ -97,6 +97,7 @@ header { background: #1a1a1a; border-bottom: 0.5px solid #2e2e2e; padding: 18px 
       <button class="loc-btn" data-locale="us" onclick="setLocale('us')">USA</button>
       <button class="loc-btn" data-locale="de" onclick="setLocale('de')">Germany</button>
       <button class="loc-btn" data-locale="latam" onclick="setLocale('latam')">LatAm</button>
+      <button class="loc-btn" data-locale="fr" onclick="setLocale('fr')">France</button>
     </div>
   </div>
 </header>
@@ -220,6 +221,16 @@ const LATAM_BLOCK = `DESK: LATAM — the article is written in Spanish (Latin Am
 - Phrase ages, dates and figures the way Spanish copy phrases them ("de 45 años", "en 2025", "desde 2019") — never calque an English construction.
 - Any new paragraphs you add must read as native Spanish written by the same author, not as a translation.`;
 
+const FR_BLOCK = `DESK: FRANCE — the article is written in French.
+
+- The headline and the body are French. Everything you output stays French. Never translate the article, never switch to English, never leave an English sentence, phrase or connector inside the French copy.
+- Run your verification searches in French first, since French-language facts are usually only correct in French-language sources. Search in English as well whenever the subject is international and French coverage is thin, then write the confirmed fact back in French.
+- The [[EMBED_n]] markers are machine tokens, not copy. They stay in English exactly as written — never translate, reformat or move them, even though everything around them is French.
+- Search in French first, but LINK in English by preference: the source you hyperlink should be a major, widely trusted English-language publisher (AP, Reuters, BBC, People, Variety, The Hollywood Reporter, Deadline, CNN and similar). Link a French-language source only when the story is purely domestic, or when no credible English-language report covers it. The anchor text is always French, whatever language the linked page is in.
+- Preserve French orthography and typography exactly as the article already uses it: accents and ligatures (é è ê à â ç ù û ô î ï œ), guillemets (« … ») with their inner spaces, the space before : ; ! and ?, the article's existing vous/tu address, French date order (14 mars 2026) and French number formatting (1 234,56).
+- Phrase ages, dates and figures the way French copy phrases them ("âgé de 45 ans", "en 2025", "depuis 2019") — never calque an English construction.
+- Any new paragraphs you add must read as native French written by the same author, not as a translation.`;
+
 const LOCALES = {
   us: {
     id: 'us',
@@ -244,6 +255,14 @@ const LOCALES = {
     block: LATAM_BLOCK,
     userLocation: { type: 'approximate', country: 'MX', timezone: 'America/Mexico_City' },
     meta: 'Article language <strong>Spanish (LatAm)</strong> · verification searches in <strong>Spanish first, English as backup</strong> · output stays Spanish'
+  },
+  fr: {
+    id: 'fr',
+    label: 'France',
+    language: 'French',
+    block: FR_BLOCK,
+    userLocation: { type: 'approximate', country: 'FR', timezone: 'Europe/Paris' },
+    meta: 'Article language <strong>French</strong> · verification searches in <strong>French first, English as backup</strong> · output stays French'
   }
 };
 
