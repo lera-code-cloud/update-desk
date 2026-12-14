@@ -3,7 +3,8 @@
 ## Structure
 ```
 index.html      — the tool itself (frontend)
-api/chat.js     — server-side proxy that holds the Anthropic API key
+api/chat.js     — server-side proxy that holds the Anthropic API key (streams the answer)
+vercel.json     — lets api/chat.js run up to 300 seconds
 package.json
 ```
 
@@ -38,6 +39,14 @@ The frontend never talks to Anthropic directly — it calls `/api/chat` on your 
 
 ## Updating later
 Any time you change `index.html` (design tweaks, prompt tweaks, etc.), just commit and push — Vercel redeploys automatically. The API key stays in Vercel's settings and never needs to touch the repo.
+
+## How long articles work
+- Every request is streamed, so Vercel no longer cuts a slow answer off with a 504.
+- Busy/timeout errors (429, 5xx, 529) are retried automatically; a stream that breaks mid-answer is continued from where it stopped.
+- Images go to the model as short stubs (`ud:img/3`) and the original `<img>` tags are put back afterwards — the model no longer copies long src/srcset values or base64 images.
+- Articles over ~1,200 words are refreshed in two steps: one fact-check pass over the whole text (with web search), then only the parts that need changes (~700 words each) are edited, three at a time, without web search. Each edited part is checked (embeds, images, links, no missing text); a part that fails twice is left untouched and its changes are listed in the yellow bar for manual editing.
+
+`vercel.json` needs Fluid compute (on by default for projects created after April 2025). If a deploy fails with a maxDuration error, turn on Fluid compute in Project → Settings → Functions and redeploy.
 
 ## Cost note
 Each "Refresh article" click is a real Claude API call (with web search) billed to whichever key you put in `ANTHROPIC_API_KEY`. Worth keeping an eye on usage in the Anthropic console if the whole team starts using this.

@@ -39,7 +39,7 @@ header { background: #1a1a1a; border-bottom: 0.5px solid #2e2e2e; padding: 18px 
 #status { font-size: 12px; color: #6b6560; }
 
 .error-bar { background: #1a1a1a; border: 0.5px solid #c87070; color: #c87070; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 20px; display: none; }
-.warn-bar { background: #1a1a1a; border: 0.5px solid #c8a86a; color: #c8a86a; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 20px; display: none; line-height: 1.5; }
+.warn-bar { background: #1a1a1a; border: 0.5px solid #c8a86a; color: #c8a86a; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 20px; display: none; line-height: 1.5; white-space: pre-line; }
 
 #output { display: none; }
 
@@ -160,7 +160,7 @@ const DEFAULT_PROMPT = `You are a senior copy editor refreshing an already-publi
 You receive a headline and an HTML body pasted straight from the CMS editor, optionally alongside new source material to weave in. Update ONLY what is genuinely stale or, if new material is supplied, add it — do not touch anything else.
 
 STRICT RULES FOR THE BODY:
-1. Never remove, add, or reorder any HTML tags, attributes, classes, href values on links, or src values on images that were already in the input. The existing structure must stay intact.
+1. Never remove, add, or reorder any HTML tags, attributes, classes, href values on links, or src values on images that were already in the input. The existing structure must stay intact. Images carry short placeholder src values such as ud:img/3 — copy every <img> tag exactly as it is.
 2. EMBED MARKERS. The body contains markers of the form [[EMBED_1]], [[EMBED_2]] and so on, each alone inside its own paragraph. Each marker stands for a social-media embed (a Facebook, Instagram, X/Twitter, TikTok or YouTube post) that is part of the published article. Reproduce every marker in your output EXACTLY as written, exactly once, in exactly the same position relative to the surrounding paragraphs. Never delete a marker, never renumber them, never duplicate one, never translate one, never describe one in words, and never put any other text inside a marker's paragraph. A lost or altered marker destroys the article layout, so treat the markers as the single most important thing to carry over.
 3. Only change existing text where a fact is genuinely outdated or inaccurate. Never translate or rephrase for style — keep the original language and voice exactly.
 4. If you cannot confirm or refute a fact via web search, do NOT guess. Leave it as-is.
@@ -191,6 +191,74 @@ RESPONSE FORMAT — strict, nothing before or after these blocks:
 (the headline — updated only if truly necessary, otherwise identical to the input)
 <<<BODY>>>
 (the full updated HTML body, with every [[EMBED_n]] marker still in place)
+<<<END>>>`;
+
+/* ------------------------------------------------------------------
+   LONG ARTICLES — two steps instead of one giant call.
+   Step 1 (RESEARCH_PROMPT): one call reads the whole article as plain
+   text, runs the web searches and returns a short fact sheet.
+   Step 2 (APPLY_PROMPT): each part of the article that needs a change
+   is edited in its own small call, without web search, in parallel.
+------------------------------------------------------------------- */
+const RESEARCH_PROMPT = `You are a senior copy editor and fact-checker refreshing a long, already-published article for an entertainment/news site (amomama.com, thecelebritist.com, and sister brands).
+
+This article is too long to rewrite in one pass, so the work is split into two steps. You do step one: read the whole article, verify it with web search, and write a precise fact sheet. In step two another editor, who has no web access, applies your fact sheet to the article part by part — so everything that should change must be in your fact sheet, worded exactly as it should appear in the article. The article text is split into numbered parts ([PART 1], [PART 2] …) so you can say where each change goes.
+
+WHAT TO CHECK:
+Silently check everything below that is checkable via search: current ages of everyone named, relationship/family status, professional roles, relative time phrases ("last year", "recently", "soon") that should become actual dates, present-tense assumptions that have since been resolved, stats/figures (net worth, chart positions, followers, box office), whether the timeline is internally consistent, and clear spelling/grammar/punctuation mistakes.
+- List a change only where a fact is genuinely outdated or inaccurate, or where there is a clear spelling, grammar or punctuation mistake. Never rephrase for style and never translate.
+- If you cannot confirm or refute a fact via web search, do NOT guess. Leave it out of the fact sheet.
+
+WHEN NEW TEXT MAY BE ADDED — exactly two cases, nothing else:
+A. The user supplied material under "NEW INFORMATION TO WEAVE IN". Then write 2-3 paragraphs for the most relevant part of the article, in the same language and voice as the rest of the article.
+B. Web search shows that something central to the article has actually changed since publication, so that the article now reads as false. The clearest case is a death: the text speaks about a person as living and that person has died. Other cases of the same kind are a marriage, a divorce or separation, a birth, a publicly announced serious illness, a role or job that has ended, a legal outcome, or a project that has since been released or cancelled. Then list an edit for every passage the change touches (tense, "is" to "was", relative time phrases, present-tense assumptions) and write the minimum new text — normally one short paragraph — stating what happened and when.
+In every other situation add nothing at all. Do not pad the article with extra background, context, reactions, quotes or recent news just because your searches turned them up.
+New text is written by you, finished and ready to publish, as HTML paragraphs (<p>…</p>) that read as if the article's own author wrote them.
+
+SOURCING — mandatory, no exceptions:
+- Every new statement you add under case A or case B must be sourced with a working hyperlink the reader can click. Use a natural anchor phrase in the article's language, formatted as an <a href="…"> tag.
+- Link each supplied source URL exactly once.
+- For case B, link to the report you actually verified the fact in. Use ONLY URLs that appeared verbatim in your web_search results. Never invent, guess, shorten, reconstruct or recall a URL from memory, and never link to a page you have not actually seen in the search results.
+- Prefer the original and most authoritative report (an official statement from the family, estate or representative, the person's verified account, a major news agency or established outlet) over aggregators and unsourced blogs.
+- If you cannot produce a real, verified source URL for a new fact, do not add that fact at all.
+- Corrections to facts that were already in the article (an age, a net worth figure, a chart position, a date) do not need a link — only newly added statements do.
+
+STRICT RULES FOR THE HEADLINE:
+- Only change the headline if it clearly no longer matches the article after your changes. Otherwise return it completely unchanged.
+
+IMPORTANT — DO NOT NARRATE: Do not write out your research process, findings list, or checklist progress as visible text at any point. Do all verification and reasoning silently between search calls. The only text you ever output is the final response in the exact format below — nothing before it, nothing after it, and nothing else in between search calls either.
+
+RESPONSE FORMAT — strict, nothing before or after these blocks:
+<<<HEADLINE>>>
+(the headline — updated only if truly necessary, otherwise identical to the input)
+<<<EDITS>>>
+(one line per change, in exactly this form:
+[PART n] "original wording, copied character for character from the article" => "corrected wording"
+Quote just enough of the original to be unique — usually a few words, at most one sentence. The corrected wording is in the article's language and fits the sentence grammatically. If the same stale fact appears in several places, write one line per occurrence. Write NONE if nothing needs changing.)
+<<<ADDITIONS>>>
+(for each piece of new text, one block in exactly this form:
+<<<ADD PART n>>>
+AFTER: "the first few words of the paragraph the new text should follow" — or START to put it at the top of the part
+<p>the finished new paragraph, with its source link</p>
+<<<END ADD>>>
+Write NONE if nothing is added.)
+<<<END>>>`;
+
+const APPLY_PROMPT = `You are a copy editor applying an already-researched fact sheet to ONE PART of a long, already-published article for an entertainment/news site (amomama.com, thecelebritist.com, and sister brands). You have no web access and you do no research of your own: the edits and additions you are given are the only changes allowed.
+
+You receive the HTML of this part, pasted from the CMS editor, plus the edits and additions assigned to it.
+
+STRICT RULES FOR THIS PART:
+1. Never remove, add, or reorder any HTML tags, attributes, classes, href values on links, or src values on images that were already in the input. The existing structure must stay intact. Images carry short placeholder src values such as ud:img/3 — copy every <img> tag exactly as it is.
+2. EMBED MARKERS. The part may contain markers of the form [[EMBED_1]], [[EMBED_2]] and so on, each alone inside its own paragraph. Each stands for a social-media embed. Reproduce every marker EXACTLY as written, exactly once, in exactly the same position. Never delete, renumber, duplicate, translate or describe one.
+3. Apply every edit listed: find the quoted original wording and replace it with the corrected wording. If the wording runs across formatting tags or links, change only the text and keep the tags. If an edit's wording is not in this part, skip that edit.
+4. Insert each addition exactly as written, as its own paragraph(s), right after the paragraph named in its AFTER line — at the very top of the part if AFTER is START, at the end of the part if that paragraph cannot be found. Do not reword additions and do not touch their links.
+5. Change nothing else: no rephrasing for style, no translation, no new facts, no cuts.
+6. Return the WHOLE part: every paragraph, heading, image, link and marker it contains, in the same order. Never shorten, summarise, merge or skip anything.
+
+RESPONSE FORMAT — strict, nothing before or after these blocks:
+<<<BODY>>>
+(the full updated HTML of this part)
 <<<END>>>`;
 
 /* ------------------------------------------------------------------
@@ -266,9 +334,17 @@ const LOCALES = {
   }
 };
 
-function buildPrompt(loc){
-  if(!loc.block) return DEFAULT_PROMPT;
-  return DEFAULT_PROMPT.replace(PROMPT_ANCHOR, loc.block + "\n\n" + PROMPT_ANCHOR);
+const PROMPT_ANCHORS = new Map([
+  [DEFAULT_PROMPT, PROMPT_ANCHOR],
+  [RESEARCH_PROMPT, "WHAT TO CHECK:"],
+  [APPLY_PROMPT, "STRICT RULES FOR THIS PART:"]
+]);
+
+function buildPrompt(loc, base){
+  base = base || DEFAULT_PROMPT;
+  if(!loc.block) return base;
+  const anchor = PROMPT_ANCHORS.get(base);
+  return base.replace(anchor, loc.block + "\n\n" + anchor);
 }
 
 let currentLocale = 'us';
@@ -428,21 +504,129 @@ function updateEmbedCount(){
   }
 }
 
-/* ================================================================== */
+/* ==================================================================
+   IMAGE SHIELD
+   CMS images carry long src/srcset values (sometimes whole base64
+   files). The model had to copy every character back, which made long
+   articles slow enough to time out. Each <img> now goes to the model as
+   a short stub (src="ud:img/3", alt kept) and the original tag is put
+   back afterwards, byte for byte.
+=================================================================== */
+
+const IMG_PREFIX = 'ud:img/';
+
+function topIndexOf(root, el){
+  let top = el;
+  while(top.parentElement && top.parentElement !== root) top = top.parentElement;
+  return Array.from(root.children).indexOf(top);
+}
+
+function shieldImages(html){
+  const { root } = freshRoot(html);
+  const images = [];
+  Array.from(root.querySelectorAll('img')).forEach((img, idx) => {
+    const id = IMG_PREFIX + (idx + 1);
+    images.push({ id: id, html: img.outerHTML, topIndex: topIndexOf(root, img) });
+    const alt = img.getAttribute('alt');
+    Array.from(img.attributes).forEach(a => img.removeAttribute(a.name));
+    img.setAttribute('src', id);
+    if(alt) img.setAttribute('alt', alt);
+  });
+  return { html: root.innerHTML, images: images };
+}
+
+function restoreImages(html, images){
+  if(!images.length) return { html: html, misplaced: 0 };
+  const { doc, root } = freshRoot(html);
+  let misplaced = 0;
+  images.forEach(im => {
+    const holder = doc.createElement('div');
+    holder.innerHTML = im.html;
+    const orig = holder.firstElementChild;
+    if(!orig) return;
+    const found = Array.from(root.querySelectorAll('img')).filter(el => el.getAttribute('src') === im.id);
+    if(found.length){
+      found[0].replaceWith(orig);
+      found.slice(1).forEach(el => el.remove());
+    } else {
+      misplaced++;
+      const kids = root.children;
+      const at = Math.min(Math.max(im.topIndex, 0), kids.length);
+      if(at >= kids.length) root.appendChild(orig);
+      else root.insertBefore(orig, kids[at]);
+    }
+  });
+  // any stub the model invented on its own goes
+  Array.from(root.querySelectorAll('img')).forEach(el => {
+    if((el.getAttribute('src') || '').indexOf(IMG_PREFIX) === 0) el.remove();
+  });
+  return { html: root.innerHTML, misplaced: misplaced };
+}
+
+/* ==================================================================
+   HELPERS
+=================================================================== */
+
+const MODEL = "claude-sonnet-4-6";
+const LONG_ARTICLE_WORDS = 1200;  // above this: research once, then edit part by part
+const PART_WORDS = 700;           // target size of one part
+const PART_CONCURRENCY = 3;       // parts edited at the same time
+const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]);
+const CONTINUE_MSG = "Continue exactly from where you left off. Do not repeat anything already written, and do not restart the <<<HEADLINE>>> block. Keep every [[EMBED_n]] marker that still has to come, exactly as written.";
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function countWords(text){
+  return (text || '').replace(/\[\[EMBED_\d+\]\]/g, ' ').split(/\s+/).filter(Boolean).length;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function hrefsIn(html){
+  const { root } = freshRoot(html);
+  return Array.from(root.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(Boolean);
+}
+
+function normUrl(u){
+  try {
+    const x = new URL(u);
+    return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase();
+  } catch(e){
+    return String(u).trim().toLowerCase();
+  }
+}
+
+async function runPool(items, limit, worker){
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while(next < items.length){
+      const item = items[next++];
+      await worker(item);
+    }
+  });
+  await Promise.all(lanes);
+}
+
+/* ==================================================================
+   STREAMING CALLS
+   Every request streams. The answer arrives piece by piece, so the
+   server never sits silent long enough to be cut off. If the stream
+   still breaks (time limit, network), the tool asks Claude to carry
+   on from the text it already has, or retries the request.
+=================================================================== */
 
 let dropUserLocation = false; // set if the search API ever rejects the locale hint
 
-function buildPayload(messages, withLocation){
-  const loc = LOCALES[currentLocale];
-  const searchTool = { type: "web_search_20250305", name: "web_search" };
-  if(withLocation && loc.userLocation) searchTool.user_location = loc.userLocation;
-  return {
-    model: "claude-sonnet-4-6",
-    max_tokens: 32000,
-    system: activePromptFor(currentLocale),
-    messages,
-    tools: [searchTool]
-  };
+function webSearchTool(loc, maxUses){
+  const tool = { type: "web_search_20250305", name: "web_search", max_uses: maxUses };
+  if(!dropUserLocation && loc.userLocation) tool.user_location = loc.userLocation;
+  return tool;
+}
+
+function hasLocation(payload){
+  return (payload.tools || []).some(t => t.user_location);
 }
 
 async function post(payload){
@@ -453,63 +637,417 @@ async function post(payload){
   });
 }
 
-async function callClaudeOnce(messages){
-  const wantsLocation = !dropUserLocation && !!LOCALES[currentLocale].userLocation;
-  let resp = await post(buildPayload(messages, wantsLocation));
+async function readStream(resp, onEvent){
+  const out = { blocks: [], stopReason: null, finished: false, streamError: null, searchUrls: [] };
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
 
-  // If the regional search hint is ever rejected, fall back once and remember it.
-  if(!resp.ok && resp.status === 400 && wantsLocation){
-    dropUserLocation = true;
-    resp = await post(buildPayload(messages, false));
+  const handle = chunk => {
+    let data = '';
+    chunk.split('\n').forEach(line => { if(line.indexOf('data:') === 0) data += line.slice(5).trim(); });
+    if(!data) return;
+    let ev;
+    try { ev = JSON.parse(data); } catch(e){ return; }
+
+    if(ev.type === 'content_block_start'){
+      const b = JSON.parse(JSON.stringify(ev.content_block || {}));
+      if(b.type === 'text' && typeof b.text !== 'string') b.text = '';
+      if(b.type === 'server_tool_use' || b.type === 'tool_use'){
+        b._json = '';
+        if(onEvent && b.name === 'web_search') onEvent('search');
+      }
+      if(b.type === 'web_search_tool_result' && Array.isArray(b.content)){
+        b.content.forEach(r => { if(r && r.url) out.searchUrls.push(r.url); });
+      }
+      out.blocks[ev.index] = b;
+    } else if(ev.type === 'content_block_delta'){
+      const b = out.blocks[ev.index];
+      const d = ev.delta || {};
+      if(!b) return;
+      if(d.type === 'text_delta') b.text += d.text;
+      else if(d.type === 'input_json_delta') b._json += d.partial_json;
+      else if(d.type === 'citations_delta') (b.citations = b.citations || []).push(d.citation);
+    } else if(ev.type === 'content_block_stop'){
+      const b = out.blocks[ev.index];
+      if(b && '_json' in b){
+        if(b._json){ try { b.input = JSON.parse(b._json); } catch(e){} }
+        delete b._json;
+      }
+    } else if(ev.type === 'message_delta'){
+      if(ev.delta && ev.delta.stop_reason) out.stopReason = ev.delta.stop_reason;
+    } else if(ev.type === 'message_stop'){
+      out.finished = true;
+    } else if(ev.type === 'error'){
+      out.streamError = ev.error || { type: 'api_error', message: 'stream error' };
+    }
+  };
+
+  try {
+    for(;;){
+      const { done, value } = await reader.read();
+      if(done) break;
+      buf += dec.decode(value, { stream: true });
+      buf = buf.replace(/\r\n/g, '\n');
+      let i;
+      while((i = buf.indexOf('\n\n')) !== -1){
+        handle(buf.slice(0, i));
+        buf = buf.slice(i + 2);
+      }
+    }
+    if(buf.trim()) handle(buf);
+  } catch(e){
+    // connection dropped: the caller sees finished === false
   }
-
-  if(!resp.ok){ throw new Error("API error: " + resp.status); }
-  return resp.json();
+  return out;
 }
 
-async function callClaude(headlineHtml, shieldedBodyHtml, infoHtml, embedCount, onRetry){
-  const today = new Date().toLocaleDateString('en-US', {year:'numeric', month:'long', day:'numeric'});
-  let userMsg = `Today's date: ${today}\n\nHEADLINE:\n${headlineHtml}\n\nBODY HTML:\n${shieldedBodyHtml}`;
-  if(embedCount){
-    userMsg += `\n\nThis body contains ${embedCount} embed marker(s): ` +
-      Array.from({length: embedCount}, (_, i) => `[[EMBED_${i+1}]]`).join(', ') +
-      `. All ${embedCount} must appear in your output, unchanged, once each, in the same position.`;
-  }
-  const infoText = plainText(infoHtml || "");
-  if(infoText){
-    userMsg += `\n\nNEW INFORMATION TO WEAVE IN (link to this/these source(s) exactly once each):\n${infoHtml}`;
+async function streamOnce(build, onEvent){
+  let payload = build();
+  let resp = await post(Object.assign({}, payload, { stream: true }));
+
+  // If the regional search hint is ever rejected, fall back once and remember it.
+  if(!resp.ok && resp.status === 400 && hasLocation(payload)){
+    dropUserLocation = true;
+    payload = build();
+    resp = await post(Object.assign({}, payload, { stream: true }));
   }
 
-  let messages = [{ role: "user", content: userMsg }];
-  let raw = "";
-  const MAX_ATTEMPTS = 3; // initial call + up to 2 auto-continuations if truncated
+  if(!resp.ok){
+    let detail = '';
+    try {
+      const j = await resp.json();
+      const e = j && j.error;
+      detail = typeof e === 'string' ? e : (e && e.message) || '';
+    } catch(e){}
+    const err = new Error("API error: " + resp.status + (detail ? " — " + detail : ""));
+    err.status = resp.status;
+    err.retryable = RETRYABLE_STATUS.has(resp.status);
+    throw err;
+  }
+  return readStream(resp, onEvent);
+}
 
-  for(let attempt = 0; attempt < MAX_ATTEMPTS; attempt++){
-    const data = await callClaudeOnce(messages);
-    const textPart = data.content.filter(b => b.type === "text").map(b => b.text).join("\n");
-    raw += (raw ? "\n" : "") + textPart;
+function cleanBlocks(blocks){
+  return blocks.filter(Boolean).map(b => {
+    const c = Object.assign({}, b);
+    delete c._json;
+    if((c.type === 'server_tool_use' || c.type === 'tool_use') && !c.input) c.input = {};
+    return c;
+  });
+}
 
-    if(data.stop_reason !== "max_tokens"){
-      break; // model finished on its own — either success or some other stop condition
+/*  opts.build(messages) → request payload (without stream)
+    opts.messages        → starting conversation
+    opts.onProgress(p)   → { searches } / { retrying } / { continuing }      */
+async function callModel(opts){
+  let messages = opts.messages.slice();
+  let raw = '';
+  const searchUrls = [];
+  let searches = 0;
+  let failures = 0;
+  let rounds = 0;
+  const progress = p => { if(opts.onProgress) opts.onProgress(p); };
+
+  while(rounds < 8){
+    let r;
+    try {
+      r = await streamOnce(() => opts.build(messages), ev => {
+        if(ev === 'search'){ searches++; progress({ searches: searches }); }
+      });
+    } catch(err){
+      if(err.retryable && failures < 3){
+        failures++;
+        progress({ retrying: failures });
+        await sleep(3000 * failures);
+        continue;
+      }
+      throw err;
     }
-    if(attempt === MAX_ATTEMPTS - 1){
-      break; // out of retries, fall through to the truncation check below
+
+    r.searchUrls.forEach(u => searchUrls.push(u));
+    const text = r.blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
+
+    if(r.streamError){
+      const t = r.streamError.type || '';
+      if(/overloaded|api_error|rate_limit|timeout/.test(t) && failures < 3){
+        failures++;
+        progress({ retrying: failures });
+        await sleep(3000 * failures);
+        continue;
+      }
+      throw new Error("API error: " + (r.streamError.message || t));
     }
 
-    if(onRetry) onRetry(attempt + 1);
+    rounds++;
 
-    messages = [
-      ...messages,
-      { role: "assistant", content: textPart },
-      { role: "user", content: "Continue exactly from where you left off. Do not repeat anything already written, and do not restart the <<<HEADLINE>>> block. Keep every [[EMBED_n]] marker that still has to come, exactly as written." }
-    ];
+    // web search paused a long turn: hand the turn back so Claude resumes it
+    if(r.stopReason === 'pause_turn'){
+      raw += text;
+      messages = messages.concat([{ role: 'assistant', content: cleanBlocks(r.blocks) }]);
+      continue;
+    }
+
+    if(r.finished && r.stopReason && r.stopReason !== 'max_tokens'){
+      raw += text;
+      break;
+    }
+
+    // cut off — max_tokens, or the stream dropped mid-answer
+    if(!text.trim()){
+      if(failures < 3){
+        failures++;
+        progress({ retrying: failures });
+        await sleep(2000 * failures);
+        continue;
+      }
+      throw new Error("The connection to Claude kept dropping before an answer came back. Please try again in a minute.");
+    }
+    raw += text;
+    progress({ continuing: true });
+    messages = messages.concat([
+      { role: 'assistant', content: text.replace(/\s+$/, '') },
+      { role: 'user', content: CONTINUE_MSG }
+    ]);
   }
 
-  if(!raw.includes("<<<END>>>")){
-    throw new Error("The response was cut off and couldn't be completed automatically. Please try again — if it keeps happening, try trimming very long articles.");
+  return { raw: raw, searchUrls: searchUrls };
+}
+
+/* ==================================================================
+   SPLITTING LONG ARTICLES INTO PARTS
+=================================================================== */
+
+const BLOCK_TAGS = /^(P|H[1-6]|BLOCKQUOTE|UL|OL|TABLE|FIGURE|PRE)$/;
+
+function splitIntoParts(html){
+  const { root } = freshRoot(html);
+
+  // step into a single wrapper div (some CMS copies wrap the whole body)
+  let container = root;
+  for(;;){
+    const els = Array.from(container.children);
+    const strayText = Array.from(container.childNodes).some(n => n.nodeType === 3 && n.nodeValue.trim());
+    if(els.length === 1 && !strayText && els[0].children.length > 1 && !BLOCK_TAGS.test(els[0].tagName)){
+      container = els[0];
+    } else break;
   }
 
-  return raw;
+  const nodes = Array.from(container.childNodes).filter(n =>
+    n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue.trim()));
+
+  const parts = [];
+  let cur = [], curWords = 0;
+  nodes.forEach(n => {
+    cur.push(n.nodeType === 1 ? n.outerHTML : escapeHtml(n.nodeValue));
+    curWords += countWords(n.textContent);
+    if(curWords >= PART_WORDS){
+      parts.push({ html: cur.join('\n'), words: curWords });
+      cur = []; curWords = 0;
+    }
+  });
+  if(cur.length){
+    if(parts.length && curWords < PART_WORDS * 0.35){
+      const last = parts[parts.length - 1];
+      last.html += '\n' + cur.join('\n');
+      last.words += curWords;
+    } else {
+      parts.push({ html: cur.join('\n'), words: curWords });
+    }
+  }
+
+  return {
+    parts: parts,
+    assemble(partHtmls){
+      container.innerHTML = partHtmls.join('\n');
+      return root.innerHTML;
+    }
+  };
+}
+
+function partPlainText(html){
+  const { root } = freshRoot(html);
+  const lines = [];
+  Array.from(root.childNodes).forEach(n => {
+    const t = (n.textContent || '').replace(/\[\[EMBED_\d+\]\]/g, '').replace(/\s+/g, ' ').trim();
+    if(t) lines.push(t);
+  });
+  return lines.join('\n\n');
+}
+
+function parseResearch(raw){
+  const h = raw.match(/<<<HEADLINE>>>([\s\S]*?)<<<EDITS>>>/);
+  const e = raw.match(/<<<EDITS>>>([\s\S]*?)<<<ADDITIONS>>>/);
+  const aStart = raw.indexOf('<<<ADDITIONS>>>');
+  const end = raw.lastIndexOf('<<<END>>>');
+  if(!h || !e || aStart === -1 || end < aStart) throw new Error("bad research format");
+
+  const editsText = e[1].trim();
+  const editLines = /^\(?none\)?\.?$/i.test(editsText) ? [] :
+    editsText.split('\n').map(s => s.trim()).filter(s => s && !/^\(?none\)?\.?$/i.test(s));
+
+  const additions = [];
+  const re = /<<<ADD PART\s*(\d+)\s*>>>([\s\S]*?)<<<END ADD>>>/g;
+  const section = raw.slice(aStart, end);
+  let m;
+  while((m = re.exec(section))) additions.push({ part: parseInt(m[1], 10), text: m[2].trim() });
+
+  return { headline: h[1].trim(), editLines: editLines, additions: additions };
+}
+
+function editBelongsTo(line, n){
+  const tag = line.match(/\[PARTS?\s*([^\]]*)\]/i);
+  if(!tag) return true; // untagged: let every part check for it
+  const nums = (tag[1].match(/\d+/g) || []).map(Number);
+  return !nums.length || nums.indexOf(n) !== -1;
+}
+
+function checkPart(inputHtml, outputHtml){
+  const problems = [];
+  (inputHtml.match(/\[\[EMBED_\d+\]\]/g) || []).forEach(m => {
+    if(outputHtml.split(m).length - 1 !== 1) problems.push('embed marker');
+  });
+  (inputHtml.match(/ud:img\/\d+/g) || []).forEach(id => {
+    if(!new RegExp(id.replace('/', '\\/') + '(?!\\d)').test(outputHtml)) problems.push('image');
+  });
+  const outHrefs = new Set(hrefsIn(outputHtml));
+  hrefsIn(inputHtml).forEach(h => { if(!outHrefs.has(h)) problems.push('link'); });
+  const wi = countWords(plainText(inputHtml)), wo = countWords(plainText(outputHtml));
+  if(wo < wi * 0.85) problems.push('text missing');
+  return problems;
+}
+
+/* ==================================================================
+   THE TWO FLOWS
+=================================================================== */
+
+function dateLine(){
+  return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+// Short articles: one call, same as before, now streamed.
+async function refreshWhole(ctx){
+  let userMsg = `Today's date: ${dateLine()}\n\nHEADLINE:\n${ctx.headlineHtml}\n\nBODY HTML:\n${ctx.bodyHtml}`;
+  if(ctx.embedCount){
+    userMsg += `\n\nThis body contains ${ctx.embedCount} embed marker(s): ` +
+      Array.from({ length: ctx.embedCount }, (_, i) => `[[EMBED_${i+1}]]`).join(', ') +
+      `. All ${ctx.embedCount} must appear in your output, unchanged, once each, in the same position.`;
+  }
+  if(plainText(ctx.infoHtml || "")){
+    userMsg += `\n\nNEW INFORMATION TO WEAVE IN (link to this/these source(s) exactly once each):\n${ctx.infoHtml}`;
+  }
+
+  const res = await callModel({
+    messages: [{ role: "user", content: userMsg }],
+    build: messages => ({
+      model: MODEL,
+      max_tokens: 32000,
+      system: buildPrompt(ctx.loc, DEFAULT_PROMPT),
+      messages: messages,
+      tools: [webSearchTool(ctx.loc, 12)]
+    }),
+    onProgress: p => ctx.progress(p, 'Checking facts')
+  });
+
+  if(!res.raw.includes("<<<END>>>")){
+    throw new Error("The response was cut off and couldn't be completed automatically. Please try again.");
+  }
+  const { headlineOut, bodyOut } = parseResponse(res.raw);
+  return { headlineOut, bodyOut, searchUrls: res.searchUrls, notes: [] };
+}
+
+// Long articles: research the whole text once, then edit only the parts that need it.
+async function refreshLong(ctx){
+  const split = splitIntoParts(ctx.bodyHtml);
+  const parts = split.parts;
+  const N = parts.length;
+
+  setStatus(`Long article (${ctx.words.toLocaleString('en-US')} words) — fact-checking the whole text first…`);
+
+  let userMsg = `Today's date: ${dateLine()}\n\nHEADLINE:\n${plainText(ctx.headlineHtml)}\n\nARTICLE TEXT (${N} parts):\n\n` +
+    parts.map((p, i) => `[PART ${i+1}]\n${partPlainText(p.html)}`).join('\n\n');
+  if(plainText(ctx.infoHtml || "")){
+    userMsg += `\n\nNEW INFORMATION TO WEAVE IN (link to this/these source(s) exactly once each):\n${ctx.infoHtml}`;
+  }
+
+  let research = null, searchUrls = [];
+  for(let attempt = 0; attempt < 2 && !research; attempt++){
+    const res = await callModel({
+      messages: [{ role: "user", content: userMsg }],
+      build: messages => ({
+        model: MODEL,
+        max_tokens: 16000,
+        system: buildPrompt(ctx.loc, RESEARCH_PROMPT),
+        messages: messages,
+        tools: [webSearchTool(ctx.loc, 15)]
+      }),
+      onProgress: p => ctx.progress(p, 'Fact-checking the whole article')
+    });
+    searchUrls = searchUrls.concat(res.searchUrls);
+    try { research = parseResearch(res.raw); } catch(e){ research = null; }
+  }
+  if(!research) throw new Error("The fact-check step didn't come back in the expected format. Please try again.");
+
+  const todo = [];
+  parts.forEach((p, i) => {
+    const n = i + 1;
+    const edits = research.editLines.filter(l => editBelongsTo(l, n));
+    const adds = research.additions.filter(a => Math.min(Math.max(a.part, 1), N) === n);
+    if(edits.length || adds.length) todo.push({ i: i, n: n, edits: edits, adds: adds });
+  });
+
+  const outputs = parts.map(p => p.html);
+  const notes = [];
+  let done = 0;
+  const partStatus = () => setStatus(`Applying updates — ${done} of ${todo.length} part${todo.length === 1 ? '' : 's'} done…`);
+  if(todo.length) partStatus();
+
+  await runPool(todo, PART_CONCURRENCY, async t => {
+    const input = parts[t.i].html;
+    const markers = input.match(/\[\[EMBED_\d+\]\]/g) || [];
+    let msg = `Today's date: ${dateLine()}\n\nHEADLINE (context only — do not output it):\n${plainText(ctx.headlineHtml)}\n\nThis is PART ${t.n} of ${N}.\n\n` +
+      `EDITS FOR THIS PART:\n${t.edits.length ? t.edits.join('\n') : 'NONE'}\n\n` +
+      `ADDITIONS FOR THIS PART:\n${t.adds.length ? t.adds.map(a => a.text).join('\n\n') : 'NONE'}`;
+    if(markers.length){
+      msg += `\n\nThis part contains ${markers.length} embed marker(s): ${markers.join(', ')}. All must appear in your output, unchanged, once each, in the same position.`;
+    }
+    msg += `\n\nPART HTML:\n${input}`;
+
+    let result = null, lastProblem = '';
+    for(let attempt = 0; attempt < 2 && !result; attempt++){
+      try {
+        const res = await callModel({
+          messages: [{ role: "user", content: msg }],
+          build: messages => ({
+            model: MODEL,
+            max_tokens: 16000,
+            system: buildPrompt(ctx.loc, APPLY_PROMPT),
+            messages: messages
+          })
+        });
+        const m = res.raw.match(/<<<BODY>>>([\s\S]*?)<<<END>>>/);
+        if(!m){ lastProblem = 'unexpected format'; continue; }
+        const out = m[1].trim();
+        const problems = checkPart(input, out);
+        if(problems.length){ lastProblem = Array.from(new Set(problems)).join(', '); continue; }
+        result = out;
+      } catch(err){
+        lastProblem = err.message;
+      }
+    }
+
+    if(result){
+      outputs[t.i] = result;
+    } else {
+      const todoText = t.edits.map(e => '• ' + e).concat(t.adds.map(a => '• add: ' + plainText(a.text.replace(/^AFTER:[^\n]*\n?/i, '')))).join('\n');
+      notes.push(`Part ${t.n} of ${N} was left exactly as it was — the update for it didn't pass the safety check (${lastProblem}). Apply these by hand:\n${todoText}`);
+    }
+    done++;
+    partStatus();
+  });
+
+  const headlineOut = research.headline && plainText(research.headline) ? research.headline : ctx.headlineHtml;
+  return { headlineOut, bodyOut: split.assemble(outputs), searchUrls, notes, parts: N, edited: todo.length };
 }
 
 function parseResponse(raw){
@@ -522,6 +1060,14 @@ function parseResponse(raw){
     headlineOut: headlineMatch[1].trim(),
     bodyOut: bodyMatch[1].trim()
   };
+}
+
+function unverifiedLinks(originalBody, finalBody, infoHtml, searchUrls){
+  const before = new Set(hrefsIn(originalBody));
+  const known = new Set(searchUrls.map(normUrl));
+  hrefsIn(infoHtml || '').forEach(u => known.add(normUrl(u)));
+  ((plainText(infoHtml || '').match(/https?:\/\/[^\s<>"')]+/g)) || []).forEach(u => known.add(normUrl(u)));
+  return Array.from(new Set(hrefsIn(finalBody).filter(h => !before.has(h) && !known.has(normUrl(h)))));
 }
 
 async function runUpdate(){
@@ -544,25 +1090,43 @@ async function runUpdate(){
     return;
   }
 
+  const loc = LOCALES[currentLocale];
   const shield = shieldEmbeds(bodyHtml);
+  const imgShield = shieldImages(shield.html);
+  const words = countWords(plainText(imgShield.html));
 
   btn.disabled = true;
+  document.querySelectorAll('.loc-btn').forEach(b => b.disabled = true);
   document.getElementById('output').style.display = 'none';
-  setStatus(`Checking facts against live ${LOCALES[currentLocale].language} search — this can take a minute…`);
+
+  const ctx = {
+    loc: loc,
+    headlineHtml: headlineHtml,
+    bodyHtml: imgShield.html,
+    infoHtml: infoHtml,
+    embedCount: shield.embeds.length,
+    words: words,
+    progress: (p, label) => {
+      if(p.retrying) setStatus(`Claude's servers are busy — retrying (${p.retrying}/3)…`);
+      else if(p.continuing) setStatus(`Response was cut off — asking Claude to continue…`);
+      else if(p.searches) setStatus(`${label} against live ${loc.language} search — ${p.searches} search${p.searches === 1 ? '' : 'es'} so far…`);
+    }
+  };
+  setStatus(`Checking facts against live ${loc.language} search — this can take a minute…`);
 
   try{
-    const raw = await callClaude(headlineHtml, shield.html, infoHtml, shield.embeds.length, (attemptNum) => {
-      setStatus(`Response was cut off — asking Claude to continue (attempt ${attemptNum})…`);
-    });
-    const { headlineOut, bodyOut } = parseResponse(raw);
+    const long = words > LONG_ARTICLE_WORDS;
+    const result = long ? await refreshLong(ctx) : await refreshWhole(ctx);
+    const warnings = result.notes.slice();
 
-    const headlineChanged = plainText(headlineOut) !== plainText(headlineHtml);
+    const headlineChanged = plainText(result.headlineOut) !== plainText(headlineHtml);
     const stamp = document.getElementById('headlineStamp');
     stamp.textContent = headlineChanged ? "Updated" : "No change needed";
     stamp.className = "stamp " + (headlineChanged ? "updated" : "unchanged");
-    document.getElementById('headlineResult').innerHTML = headlineOut;
+    document.getElementById('headlineResult').innerHTML = result.headlineOut;
 
-    const restored = restoreEmbeds(bodyOut, shield.embeds);
+    const imgs = restoreImages(result.bodyOut, imgShield.images);
+    const restored = restoreEmbeds(imgs.html, shield.embeds);
     document.getElementById('resultContent').innerHTML = restored.html;
 
     const embedStamp = document.getElementById('embedStamp');
@@ -572,21 +1136,36 @@ async function runUpdate(){
     } else if(restored.misplaced){
       embedStamp.textContent = restored.restored + " embeds back · " + restored.misplaced + " repositioned";
       embedStamp.className = "stamp retry";
-      warnBar.style.display = 'block';
-      warnBar.textContent = restored.misplaced + " embed(s) lost their place in the returned text and were put back at their original position in the article. Check where they sit before publishing — nothing was deleted.";
+      warnings.push(restored.misplaced + " embed(s) lost their place in the returned text and were put back at their original position in the article. Check where they sit before publishing — nothing was deleted.");
     } else {
       embedStamp.textContent = restored.restored + " embeds preserved";
       embedStamp.className = "stamp unchanged";
     }
+    if(imgs.misplaced){
+      warnings.push(imgs.misplaced + " image(s) lost their place in the returned text and were put back near their original position. Check where they sit before publishing — nothing was deleted.");
+    }
+
+    const unverified = unverifiedLinks(bodyHtml, restored.html, infoHtml, result.searchUrls);
+    if(unverified.length){
+      warnings.push("New link(s) that did not appear in Claude's search results — open them before publishing:\n" + unverified.join('\n'));
+    }
+
+    if(warnings.length){
+      warnBar.textContent = warnings.join('\n\n');
+      warnBar.style.display = 'block';
+    }
 
     document.getElementById('output').style.display = 'block';
-    setStatus("Done. Review below, then copy back into the admin.");
+    setStatus(long
+      ? `Done — long article checked as a whole, ${result.edited} of ${result.parts} parts needed changes. Review below, then copy back into the admin.`
+      : "Done. Review below, then copy back into the admin.");
   }catch(err){
     setStatus("");
     errorBar.style.display = 'block';
     errorBar.textContent = "Error: " + err.message;
   }finally{
     btn.disabled = false;
+    document.querySelectorAll('.loc-btn').forEach(b => b.disabled = false);
   }
 }
 
