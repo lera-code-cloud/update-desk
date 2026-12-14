@@ -728,6 +728,12 @@ async function streamOnce(build, onEvent){
   return readStream(resp, onEvent);
 }
 
+// "Failed to fetch" (Chrome), "Load failed" (Safari), "NetworkError…" (Firefox):
+// the connection dropped before the server answered — worth another try.
+function isNetworkError(err){
+  return !err.status && /failed to fetch|load failed|networkerror|network error|network connection/i.test((err && err.message) || '');
+}
+
 function cleanBlocks(blocks){
   return blocks.filter(Boolean).map(b => {
     const c = Object.assign({}, b);
@@ -756,6 +762,7 @@ async function callModel(opts){
         if(ev === 'search'){ searches++; progress({ searches: searches }); }
       });
     } catch(err){
+      if(isNetworkError(err)) err.retryable = true;
       if(err.retryable && failures < 3){
         failures++;
         progress({ retrying: failures });
@@ -1002,7 +1009,7 @@ async function refreshLong(ctx){
   const partStatus = () => setStatus(`Applying updates — ${done} of ${todo.length} part${todo.length === 1 ? '' : 's'} done…`);
   if(todo.length) partStatus();
 
-  await runPool(todo, PART_CONCURRENCY, async t => {
+  const applyPart = async t => {
     const input = parts[t.i].html;
     const markers = input.match(/\[\[EMBED_\d+\]\]/g) || [];
     let msg = `Today's date: ${dateLine()}\n\nHEADLINE (context only — do not output it):\n${plainText(ctx.headlineHtml)}\n\nThis is PART ${t.n} of ${N}.\n\n` +
@@ -1013,8 +1020,7 @@ async function refreshLong(ctx){
     }
     msg += `\n\nPART HTML:\n${input}`;
 
-    let result = null, lastProblem = '';
-    for(let attempt = 0; attempt < 2 && !result; attempt++){
+    for(let attempt = 0; attempt < 2; attempt++){
       try {
         const res = await callModel({
           messages: [{ role: "user", content: msg }],
@@ -1026,24 +1032,53 @@ async function refreshLong(ctx){
           })
         });
         const m = res.raw.match(/<<<BODY>>>([\s\S]*?)<<<END>>>/);
-        if(!m){ lastProblem = 'unexpected format'; continue; }
+        if(!m){ t.problem = 'the answer came back in the wrong format'; continue; }
         const out = m[1].trim();
         const problems = checkPart(input, out);
-        if(problems.length){ lastProblem = Array.from(new Set(problems)).join(', '); continue; }
-        result = out;
+        if(problems.length){
+          t.problem = 'the edited version was missing: ' + Array.from(new Set(problems)).join(', ');
+          continue;
+        }
+        outputs[t.i] = out;
+        t.ok = true;
+        return;
       } catch(err){
-        lastProblem = err.message;
+        t.problem = isNetworkError(err)
+          ? 'the connection to the server kept dropping'
+          : err.message;
       }
     }
+  };
 
-    if(result){
-      outputs[t.i] = result;
-    } else {
-      const todoText = t.edits.map(e => '• ' + e).concat(t.adds.map(a => '• add: ' + plainText(a.text.replace(/^AFTER:[^\n]*\n?/i, '')))).join('\n');
-      notes.push(`Part ${t.n} of ${N} was left exactly as it was — the update for it didn't pass the safety check (${lastProblem}). Apply these by hand:\n${todoText}`);
+  await runPool(todo, PART_CONCURRENCY, async t => {
+    await applyPart(t);
+    if(t.ok){ done++; partStatus(); }
+  });
+
+  // second chance for any part that failed, one at a time after a short pause
+  const failed = todo.filter(t => !t.ok);
+  if(failed.length){
+    setStatus(`Retrying ${failed.length} part${failed.length === 1 ? '' : 's'} that didn't go through…`);
+    await sleep(5000);
+    for(const t of failed){
+      await applyPart(t);
+      if(t.ok){ done++; partStatus(); }
     }
-    done++;
-    partStatus();
+  }
+
+  todo.filter(t => !t.ok).forEach(t => {
+    const lines = t.edits.map(e => '• ' + e);
+    t.adds.forEach(a => {
+      const afterLine = (a.text.match(/^AFTER:\s*(.*)$/im) || [])[1] || '';
+      const html = a.text.replace(/^AFTER:.*$/im, '');
+      const { root } = freshRoot(html);
+      const paras = Array.from(root.querySelectorAll('p')).map(p => p.textContent.trim()).filter(Boolean);
+      const text = paras.length ? paras.join('\n\n') : plainText(html);
+      if(!text) return;
+      const where = /^start$/i.test(afterLine.trim()) ? 'at the start of this part' : (afterLine ? 'after ' + afterLine.trim() : 'in this part');
+      lines.push(`• add ${where}:\n${text}`);
+    });
+    notes.push(`Part ${t.n} of ${N} was left exactly as it was — ${t.problem}. Nothing in it was lost, but these changes were not made. Apply them by hand:\n${lines.join('\n')}`);
   });
 
   const headlineOut = research.headline && plainText(research.headline) ? research.headline : ctx.headlineHtml;
