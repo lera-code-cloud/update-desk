@@ -74,6 +74,10 @@ header { background: #1a1a1a; border-bottom: 0.5px solid #2e2e2e; padding: 18px 
 .embed-meta { font-size: 11.5px; color: #6b6560; letter-spacing: .02em; margin-top: 10px; line-height: 1.5; }
 .embed-meta strong { color: #c8b89a; font-weight: 600; }
 .embed-meta.warn { color: #c8a86a; }
+.date-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.input-card .date-row label { margin: 0; }
+.date-input { background: #141414; border: 0.5px dashed #3a3a3a; border-radius: 8px; color: #d4ccc4; font-family: inherit; font-size: 13px; padding: 7px 10px; color-scheme: dark; }
+.date-input:focus { outline: none; border-color: #c8b89a; border-style: solid; }
 @media (max-width: 720px) {
   header { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
   .header-left .tagline { display: none; }
@@ -112,6 +116,11 @@ header { background: #1a1a1a; border-bottom: 0.5px solid #2e2e2e; padding: 18px 
   <div class="input-card">
     <label>Headline</label>
     <div class="paste-zone short" id="headlineZone" contenteditable="true" data-placeholder="Paste the current headline here."></div>
+    <div class="date-row">
+      <label for="pubDate">Originally published <span class="optional-badge">optional</span></label>
+      <input type="date" id="pubDate" class="date-input">
+    </div>
+    <div class="hint">The date from the admin. It tells the tool how old the story is, so "recently", "this week" and present tense get turned into real dates.</div>
   </div>
 
   <div class="input-card">
@@ -159,6 +168,15 @@ const DEFAULT_PROMPT = `You are a senior copy editor refreshing an already-publi
 
 You receive a headline and an HTML body pasted straight from the CMS editor, optionally alongside new source material to weave in. Update ONLY what is genuinely stale or, if new material is supplied, add it — do not touch anything else.
 
+TIME CHECK — mandatory on every article, before anything else:
+1. Work out when the events the article describes actually happened. Use, in this order: the original publication date and the embed dates given in the message, dates written in the text itself, and — if those do not settle it — a web search for the event itself (when the video, post, interview or statement came out).
+2. Compare that with today's date. If the main event happened more than about four weeks before today, the article must no longer read as if it is happening now. This is a factual correction, not a style edit, so the "only change what is outdated" rule requires it:
+   - Replace every recency word or phrase with the actual time of the event (month and year, or a precise date when the text already uses dates), or drop it where a date already stands nearby. Recency words include, among others — EN: recently, just, new, latest, this week, today, currently, lately, now; ES: recientemente, reciente(s), hace poco, acaba de, nuevo, esta semana, hoy, actualmente, últimamente, ahora; DE: kürzlich, vor Kurzem, jüngst, neulich, neu, diese Woche, heute, derzeit, aktuell, nun; FR: récemment, récent(e)(s), dernièrement, vient de, nouveau, cette semaine, aujourd'hui, actuellement, désormais.
+   - Put present-tense narration of that past event into the past tense ("reveals" → "revealed", "revela" → "reveló", "comparte" → "compartió", "verrät" → "verriet", "révèle" → "a révélé").
+   - Anchor descriptions of a state that held at the time to that time ("a health problem that has been affecting her" → "a health problem that was affecting her at the time"), unless your search shows it is still true today.
+   - Apply all of this to the headline and to the bold lead/intro line as well — that is where readers notice it first.
+3. If you cannot pin down the month, use the most precise period you can confirm ("in early 2026", "in 2025"). If you cannot confirm even the year, leave the phrase as it is.
+
 STRICT RULES FOR THE BODY:
 1. Never remove, add, or reorder any HTML tags, attributes, classes, href values on links, or src values on images that were already in the input. The existing structure must stay intact. Images carry short placeholder src values such as ud:img/3 — copy every <img> tag exactly as it is.
 2. EMBED MARKERS. The body contains markers of the form [[EMBED_1]], [[EMBED_2]] and so on, each alone inside its own paragraph. Each marker stands for a social-media embed (a Facebook, Instagram, X/Twitter, TikTok or YouTube post) that is part of the published article. Reproduce every marker in your output EXACTLY as written, exactly once, in exactly the same position relative to the surrounding paragraphs. Never delete a marker, never renumber them, never duplicate one, never translate one, never describe one in words, and never put any other text inside a marker's paragraph. A lost or altered marker destroys the article layout, so treat the markers as the single most important thing to carry over.
@@ -180,7 +198,7 @@ SOURCING — mandatory, no exceptions:
 - Corrections to facts that were already in the article (an age, a net worth figure, a chart position, a date) do not need a link — only newly added statements do.
 
 STRICT RULES FOR THE HEADLINE:
-- Only change the headline if it clearly no longer matches the article after your edits. Otherwise return it completely unchanged.
+- Only change the headline if it clearly no longer matches the article after your edits. Also fix it when it presents a past event as recent or ongoing (see TIME CHECK) — then change only those words and the tense. Otherwise return it completely unchanged.
 
 Use web search to verify every checkable factual claim.
 
@@ -204,6 +222,15 @@ const RESEARCH_PROMPT = `You are a senior copy editor and fact-checker refreshin
 
 This article is too long to rewrite in one pass, so the work is split into two steps. You do step one: read the whole article, verify it with web search, and write a precise fact sheet. In step two another editor, who has no web access, applies your fact sheet to the article part by part — so everything that should change must be in your fact sheet, worded exactly as it should appear in the article. The article text is split into numbered parts ([PART 1], [PART 2] …) so you can say where each change goes.
 
+TIME CHECK — mandatory on every article, before anything else (every time fix is an ordinary line in your EDITS list, one line per occurrence):
+1. Work out when the events the article describes actually happened. Use, in this order: the original publication date and the embed dates given in the message, dates written in the text itself, and — if those do not settle it — a web search for the event itself (when the video, post, interview or statement came out).
+2. Compare that with today's date. If the main event happened more than about four weeks before today, the article must no longer read as if it is happening now. This is a factual correction, not a style edit, so the "only change what is outdated" rule requires it:
+   - Replace every recency word or phrase with the actual time of the event (month and year, or a precise date when the text already uses dates), or drop it where a date already stands nearby. Recency words include, among others — EN: recently, just, new, latest, this week, today, currently, lately, now; ES: recientemente, reciente(s), hace poco, acaba de, nuevo, esta semana, hoy, actualmente, últimamente, ahora; DE: kürzlich, vor Kurzem, jüngst, neulich, neu, diese Woche, heute, derzeit, aktuell, nun; FR: récemment, récent(e)(s), dernièrement, vient de, nouveau, cette semaine, aujourd'hui, actuellement, désormais.
+   - Put present-tense narration of that past event into the past tense ("reveals" → "revealed", "revela" → "reveló", "comparte" → "compartió", "verrät" → "verriet", "révèle" → "a révélé").
+   - Anchor descriptions of a state that held at the time to that time ("a health problem that has been affecting her" → "a health problem that was affecting her at the time"), unless your search shows it is still true today.
+   - Apply all of this to the headline and to the bold lead/intro line as well — that is where readers notice it first.
+3. If you cannot pin down the month, use the most precise period you can confirm ("in early 2026", "in 2025"). If you cannot confirm even the year, leave the phrase as it is.
+
 WHAT TO CHECK:
 Silently check everything below that is checkable via search: current ages of everyone named, relationship/family status, professional roles, relative time phrases ("last year", "recently", "soon") that should become actual dates, present-tense assumptions that have since been resolved, stats/figures (net worth, chart positions, followers, box office), whether the timeline is internally consistent, and clear spelling/grammar/punctuation mistakes.
 - List a change only where a fact is genuinely outdated or inaccurate, or where there is a clear spelling, grammar or punctuation mistake. Never rephrase for style and never translate.
@@ -224,7 +251,7 @@ SOURCING — mandatory, no exceptions:
 - Corrections to facts that were already in the article (an age, a net worth figure, a chart position, a date) do not need a link — only newly added statements do.
 
 STRICT RULES FOR THE HEADLINE:
-- Only change the headline if it clearly no longer matches the article after your changes. Otherwise return it completely unchanged.
+- Only change the headline if it clearly no longer matches the article after your changes. Also fix it when it presents a past event as recent or ongoing (see TIME CHECK) — then change only those words and the tense. Otherwise return it completely unchanged.
 
 IMPORTANT — DO NOT NARRATE: Do not write out your research process, findings list, or checklist progress as visible text at any point. Do all verification and reasoning silently between search calls. The only text you ever output is the final response in the exact format below — nothing before it, nothing after it, and nothing else in between search calls either.
 
@@ -430,7 +457,7 @@ function shieldEmbeds(html){
     while(top.parentElement && top.parentElement !== root) top = top.parentElement;
     const topIndex = Array.from(root.children).indexOf(top);
 
-    embeds.push({ token: '[[EMBED_' + n + ']]', html: el.outerHTML, topIndex: topIndex });
+    embeds.push({ token: '[[EMBED_' + n + ']]', html: el.outerHTML, topIndex: topIndex, date: embedDate(el) });
 
     const marker = root.ownerDocument.createElement('p');
     marker.textContent = '[[EMBED_' + n + ']]';
@@ -438,6 +465,21 @@ function shieldEmbeds(html){
   });
 
   return { html: root.innerHTML, embeds: embeds };
+}
+
+// When was the embedded post published? Instagram embeds carry <time datetime>,
+// X/Twitter blockquotes end with a "January 14, 2026" link, older Instagram
+// embeds say "A post shared by … on Jan 14, 2026". Facebook/YouTube/TikTok
+// usually carry no date — then this returns ''.
+const MONTH_DATE_RE = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},\s+\d{4}\b/;
+function embedDate(el){
+  const t = el.matches && el.matches('time[datetime]') ? el : el.querySelector('time[datetime]');
+  if(t){
+    const d = new Date(t.getAttribute('datetime'));
+    if(!isNaN(d)) return d.toISOString().slice(0, 10);
+  }
+  const m = (el.textContent || '').match(MONTH_DATE_RE);
+  return m ? m[0] : '';
 }
 
 function placeEmbed(doc, root, token, el){
@@ -502,6 +544,66 @@ function updateEmbedCount(){
     el.classList.add('warn');
     el.textContent = 'No embeds found in what you pasted. If the article has embeds, the CMS did not put them on the clipboard — copy the article from the admin\u2019s source/HTML view instead.';
   }
+}
+
+/* ==================================================================
+   JUNK LINKS
+   Text that passed through Word or Google Docs can carry comment anchors:
+   Word writes <a href="#_msocom_1">[MCGG1]</a> (reviewer initials + number),
+   Google Docs writes <sup><a href="#cmnt1">[a]</a></sup>. They are not part
+   of the article. Their href is only a #fragment, so once the text is
+   copied out of this page the browser turns it into a link to the tool
+   itself (update-desk…/#_msocom_1). They are removed before the model sees
+   the text, and any link pointing at this tool is cleaned up again at the end.
+=================================================================== */
+
+const COMMENT_ANCHOR_RE = /^\[[A-Za-z]{1,6}\d{0,3}\]$/;   // [MCGG1], [a], [b12]
+
+function isToolUrl(href){
+  try { return new URL(href, location.href).origin === location.origin; }
+  catch(e){ return false; }
+}
+
+function cleanJunk(html){
+  const { root } = freshRoot(html);
+  let removed = 0;
+
+  // Word comment bodies and Google Docs comment blocks at the end of the text
+  root.querySelectorAll('.msocomtxt, [style*="mso-element:comment"], [style*="mso-element: comment"]').forEach(el => { el.remove(); removed++; });
+  root.querySelectorAll('a[href*="#cmnt_ref"]').forEach(a => {
+    let block = a.closest('p, div');
+    if(!block || block === root) block = a;
+    let parent = block.parentElement;
+    block.remove(); removed++;
+    while(parent && parent !== root && !parent.textContent.trim() && !parent.querySelector('img, iframe')){
+      const up = parent.parentElement; parent.remove(); parent = up;
+    }
+  });
+
+  // comment anchors inside the text
+  root.querySelectorAll('span.MsoCommentReference, .msocomoff').forEach(el => { el.remove(); removed++; });
+  root.querySelectorAll('a[href*="#_msocom"], a.msocomanchor, a[name^="_msoanchor"], a[href*="#cmnt"]').forEach(a => {
+    const sup = a.parentElement && a.parentElement.tagName === 'SUP' && a.parentElement.textContent.trim() === a.textContent.trim() ? a.parentElement : null;
+    (sup || a).remove(); removed++;
+  });
+
+  // links that point at this tool (a fragment that was resolved against this page)
+  root.querySelectorAll('a[href]').forEach(a => {
+    const href = a.getAttribute('href');
+    if(!isToolUrl(href)) return;
+    if(/^#/.test(href) && !COMMENT_ANCHOR_RE.test(a.textContent.trim())) return; // a real in-article anchor: keep as it is
+    if(COMMENT_ANCHOR_RE.test(a.textContent.trim())) a.remove();
+    else a.replaceWith(...a.childNodes);
+    removed++;
+  });
+
+  if(removed){
+    // the space that sat on each side of a removed marker: collapse the double space
+    root.normalize();
+    const w = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while(w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/ {2,}/g, ' ');
+  }
+  return { html: root.innerHTML, removed: removed };
 }
 
 /* ==================================================================
@@ -932,9 +1034,24 @@ function dateLine(){
   return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+// What the tool knows about WHEN the story happened, for the TIME CHECK.
+function timeContext(ctx){
+  const lines = [];
+  if(ctx.pubDate){
+    const d = new Date(ctx.pubDate + 'T12:00:00');
+    if(!isNaN(d)) lines.push(`Article originally published: ${d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })} (the events it describes happened on or shortly before this date unless the text says otherwise).`);
+  }
+  const dated = (ctx.embeds || []).filter(e => e.date);
+  if(dated.length){
+    lines.push('Publication dates of the embedded social posts (taken from the embed code): ' + dated.map(e => `${e.token} — ${e.date}`).join('; ') + '.');
+  }
+  if(!lines.length) lines.push('Original publication date: not given — establish when the events happened from the text or with a web search (see TIME CHECK).');
+  return '\n' + lines.join('\n');
+}
+
 // Short articles: one call, same as before, now streamed.
 async function refreshWhole(ctx){
-  let userMsg = `Today's date: ${dateLine()}\n\nHEADLINE:\n${ctx.headlineHtml}\n\nBODY HTML:\n${ctx.bodyHtml}`;
+  let userMsg = `Today's date: ${dateLine()}${timeContext(ctx)}\n\nHEADLINE:\n${ctx.headlineHtml}\n\nBODY HTML:\n${ctx.bodyHtml}`;
   if(ctx.embedCount){
     userMsg += `\n\nThis body contains ${ctx.embedCount} embed marker(s): ` +
       Array.from({ length: ctx.embedCount }, (_, i) => `[[EMBED_${i+1}]]`).join(', ') +
@@ -971,7 +1088,7 @@ async function refreshLong(ctx){
 
   setStatus(`Long article (${ctx.words.toLocaleString('en-US')} words) — fact-checking the whole text first…`);
 
-  let userMsg = `Today's date: ${dateLine()}\n\nHEADLINE:\n${plainText(ctx.headlineHtml)}\n\nARTICLE TEXT (${N} parts):\n\n` +
+  let userMsg = `Today's date: ${dateLine()}${timeContext(ctx)}\n\nHEADLINE:\n${plainText(ctx.headlineHtml)}\n\nARTICLE TEXT (${N} parts):\n\n` +
     parts.map((p, i) => `[PART ${i+1}]\n${partPlainText(p.html)}`).join('\n\n');
   if(plainText(ctx.infoHtml || "")){
     userMsg += `\n\nNEW INFORMATION TO WEAVE IN (link to this/these source(s) exactly once each):\n${ctx.infoHtml}`;
@@ -1110,8 +1227,10 @@ async function runUpdate(){
   const pasteZone = document.getElementById('pasteZone');
   const infoZone = document.getElementById('infoZone');
 
-  const headlineHtml = headlineZone.innerHTML.trim();
-  const bodyHtml = pasteZone.innerHTML.trim();
+  const headlineHtml = cleanJunk(headlineZone.innerHTML.trim()).html;
+  const junk = cleanJunk(pasteZone.innerHTML.trim());
+  const bodyHtml = junk.html;
+  const pubDate = (document.getElementById('pubDate').value || '').trim();
   const infoHtml = infoZone.innerHTML.trim();
 
   const btn = document.getElementById('runBtn');
@@ -1140,6 +1259,8 @@ async function runUpdate(){
     bodyHtml: imgShield.html,
     infoHtml: infoHtml,
     embedCount: shield.embeds.length,
+    embeds: shield.embeds,
+    pubDate: pubDate,
     words: words,
     progress: (p, label) => {
       if(p.retrying) setStatus(`Claude's servers are busy — retrying (${p.retrying}/3)…`);
@@ -1158,11 +1279,15 @@ async function runUpdate(){
     const stamp = document.getElementById('headlineStamp');
     stamp.textContent = headlineChanged ? "Updated" : "No change needed";
     stamp.className = "stamp " + (headlineChanged ? "updated" : "unchanged");
-    document.getElementById('headlineResult').innerHTML = result.headlineOut;
+    document.getElementById('headlineResult').innerHTML = cleanJunk(result.headlineOut).html;
 
     const imgs = restoreImages(result.bodyOut, imgShield.images);
     const restored = restoreEmbeds(imgs.html, shield.embeds);
+    restored.html = cleanJunk(restored.html).html;
     document.getElementById('resultContent').innerHTML = restored.html;
+    if(junk.removed){
+      warnings.push(junk.removed + " leftover comment marker(s) from Word/Google Docs (like [MCGG1]) were removed from the text. They are not part of the article.");
+    }
 
     const embedStamp = document.getElementById('embedStamp');
     if(!shield.embeds.length){
@@ -1212,11 +1337,25 @@ function flashCopied(btn){
   setTimeout(() => { btn.classList.remove('copied'); btn.textContent = original; }, 2000);
 }
 
+// Manual copy (Cmd/Ctrl+C) out of a result box: write the markup exactly as
+// it is, so the browser does not rewrite #fragment or relative links into
+// links to this tool.
+function rawCopyHandler(e){
+  const sel = window.getSelection();
+  if(!sel || sel.isCollapsed || !sel.rangeCount) return;
+  const holder = document.createElement('div');
+  for(let i = 0; i < sel.rangeCount; i++) holder.appendChild(sel.getRangeAt(i).cloneContents());
+  e.clipboardData.setData('text/html', cleanJunk(holder.innerHTML).html);
+  e.clipboardData.setData('text/plain', sel.toString());
+  e.preventDefault();
+}
+['resultContent', 'headlineResult'].forEach(id => document.getElementById(id).addEventListener('copy', rawCopyHandler));
+
 async function copyFormatted(nodeId, btnId){
   const node = document.getElementById(nodeId);
   const btn = document.getElementById(btnId);
   try{
-    const html = node.innerHTML;
+    const html = cleanJunk(node.innerHTML).html;
     const text = node.innerText;
     const item = new ClipboardItem({
       "text/html": new Blob([html], {type: "text/html"}),
@@ -1238,7 +1377,7 @@ async function copyFormatted(nodeId, btnId){
 async function copySource(nodeId, btnId){
   const node = document.getElementById(nodeId);
   const btn = document.getElementById(btnId);
-  const html = node.innerHTML;
+  const html = cleanJunk(node.innerHTML).html;
   try{
     await navigator.clipboard.writeText(html);
   }catch(err){
@@ -1258,6 +1397,7 @@ function resetTool(){
   document.getElementById('pasteZone').innerHTML = '';
   document.getElementById('headlineZone').innerHTML = '';
   document.getElementById('infoZone').innerHTML = '';
+  document.getElementById('pubDate').value = '';
   document.getElementById('output').style.display = 'none';
   document.getElementById('warnBar').style.display = 'none';
   document.getElementById('embedMeta').textContent = '';

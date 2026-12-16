@@ -46,6 +46,10 @@ Any time you change `index.html` (design tweaks, prompt tweaks, etc.), just comm
 - Images go to the model as short stubs (`ud:img/3`) and the original `<img>` tags are put back afterwards — the model no longer copies long src/srcset values or base64 images.
 - Articles over ~1,200 words are refreshed in two steps: one fact-check pass over the whole text (with web search), then only the parts that need changes (~700 words each) are edited, three at a time, without web search. Each edited part is checked (embeds, images, links, no missing text); a part that fails twice is left untouched and its changes are listed in the yellow bar for manual editing.
 
+## Time and leftover markers
+- Every refresh starts with a TIME CHECK: the tool works out when the story happened (the optional "Originally published" date, the dates inside Instagram/X embeds, the text, or a web search) and, if it was more than about four weeks ago, turns "recently / this week / today" and present-tense narration into real dates and past tense, in the headline too.
+- Word and Google Docs comment markers (`[MCGG1]`, `[a]` …) are removed from the pasted text, and copying out of the result keeps links exactly as written, so nothing ends up linking to update-desk.vercel.app.
+
 `vercel.json` needs Fluid compute (on by default for projects created after April 2025). If a deploy fails with a maxDuration error, turn on Fluid compute in Project → Settings → Functions and redeploy.
 
 ## Cost note
